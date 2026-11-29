@@ -1,4 +1,3 @@
-
 """HTTP client for Bill Service."""
 
 import json
@@ -23,9 +22,7 @@ def _bill(bill_id):
         if parsed.username or parsed.password:
             return None
 
-        connection_class = (
-            HTTPSConnection if parsed.scheme == "https" else HTTPConnection
-        )
+        connection_class = HTTPSConnection if parsed.scheme == "https" else HTTPConnection
 
         connection = connection_class(
             parsed.hostname,

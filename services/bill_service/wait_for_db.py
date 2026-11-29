@@ -1,4 +1,3 @@
-
 """Run before migrations: wait until the database answers, and (locally) create it.
 
 - Waits up to ~90 s, because SQL Server in Docker and a paused Azure SQL database
