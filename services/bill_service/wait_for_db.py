@@ -1,3 +1,4 @@
+
 """Run before migrations: wait until the database answers, and (locally) create it.
 
 - Waits up to ~90 s, because SQL Server in Docker and a paused Azure SQL database
@@ -7,6 +8,7 @@
 """
 
 import os
+import re
 import sys
 import time
 
@@ -21,6 +23,12 @@ DELAY_SECONDS = 3
 def main() -> None:
     url = make_url(os.environ["DATABASE_URL"])
     create = os.environ.get("CREATE_DATABASE", "false").lower() == "true"
+
+    if create:
+        name = url.database
+        if not name or not re.fullmatch(r"[A-Za-z0-9_]+", name):
+            raise ValueError("Invalid database name")
+
     # CREATE DATABASE must run from the "master" database, outside a transaction.
     target = url.set(database="master") if create else url
     engine = create_engine(target, isolation_level="AUTOCOMMIT")
@@ -29,9 +37,9 @@ def main() -> None:
         try:
             with engine.connect() as connection:
                 if create:
-                    name = url.database
-                    connection.execute(
-                        text(f"IF DB_ID(N'{name}') IS NULL CREATE DATABASE [{name}]")
+                    connection.exec_driver_sql(
+                        "IF DB_ID(?) IS NULL EXEC(N'CREATE DATABASE ' + QUOTENAME(?))",
+                        (name, name),
                     )
             print("Database is ready", flush=True)
             return
