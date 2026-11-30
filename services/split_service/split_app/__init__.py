@@ -19,6 +19,15 @@ def create_app(config=None):
             "DATABASE_URL",
             "sqlite:///" + str(Path(__file__).resolve().parent.parent / "split.sqlite3"),
         ),
+        SQLALCHEMY_ENGINE_OPTIONS=(
+            {
+                "connect_args": {
+                    "encryption": os.environ.get("DB_ENCRYPTION", "request")
+                }
+            }
+            if os.environ.get("DATABASE_URL", "").startswith("mssql+pymssql://")
+            else {}
+        ),
         BILL_SERVICE_URL=os.environ.get("BILL_SERVICE_URL", ""),
         STAFF_API_TOKEN=os.environ.get("STAFF_API_TOKEN", ""),
         STAFF_USERNAME=os.environ.get("STAFF_USERNAME", ""),
