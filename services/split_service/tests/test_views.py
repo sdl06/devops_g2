@@ -30,10 +30,17 @@ class ViewsTest(unittest.TestCase):
         )
         with self.app.app_context():
             db.create_all()
+        self.addCleanup(self.directory.cleanup)
+        self.addCleanup(self._close_database)
+
         self.mock = patch("split_app.bill_service._bill", return_value=BILL)
         self.mock.start()
         self.addCleanup(self.mock.stop)
-        self.addCleanup(self.directory.cleanup)
+
+    def _close_database(self):
+        with self.app.app_context():
+            db.session.remove()
+            db.engine.dispose()
 
     def guest(self):
         client = self.app.test_client()
@@ -132,15 +139,25 @@ class ViewsTest(unittest.TestCase):
         self.assertIn("claims", client.get("/api/bills/12/allocations").json)
 
     def test_bill_url_has_no_trailing_slash(self):
+        connection = MagicMock()
         response = MagicMock()
-        response.__enter__.return_value.read.return_value = '{"id":12}'
+        response.status = 200
+        response.read.return_value = b'{"id":12}'
+        connection.getresponse.return_value = response
+
         with (
             self.app.app_context(),
-            patch("split_app.bill_service.urlopen", return_value=response) as upstream,
+            patch(
+                "split_app.bill_service.HTTPConnection",
+                return_value=connection,
+            ) as upstream,
         ):
             self.app.config["BILL_SERVICE_URL"] = "http://bill:8000/"
             self.assertEqual(_bill(12), {"id": 12})
-            upstream.assert_called_once_with("http://bill:8000/bills/12", timeout=3)
+
+            upstream.assert_called_once_with("bill", 8000, timeout=3)
+            connection.request.assert_called_once_with("GET", "/bills/12")
+            connection.close.assert_called_once()
 
     def test_change_claim_requires_owner_and_current_version(self):
         owner, headers = self.guest()
