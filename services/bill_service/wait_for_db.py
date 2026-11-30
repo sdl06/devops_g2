@@ -25,7 +25,7 @@ def main() -> None:
 
     if create:
         name = url.database
-        if not name or not re.fullmatch(r"[A-Za-z0-9_]+", name):
+        if not name or not re.fullmatch(r"[A-Za-z0-9_]{1,128}", name):
             raise ValueError("Invalid database name")
 
     # CREATE DATABASE must run from the "master" database, outside a transaction.
@@ -37,8 +37,7 @@ def main() -> None:
             with engine.connect() as connection:
                 if create:
                     connection.exec_driver_sql(
-                        "IF DB_ID(?) IS NULL EXEC(N'CREATE DATABASE ' + QUOTENAME(?))",
-                        (name, name),
+                        f"IF DB_ID(N'{name}') IS NULL CREATE DATABASE [{name}]"
                     )
             print("Database is ready", flush=True)
             return

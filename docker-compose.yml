@@ -1,4 +1,4 @@
-services:
+﻿services:
   bill-db:
     image: mcr.microsoft.com/mssql/server:2022-latest
     platform: linux/amd64
@@ -6,7 +6,7 @@ services:
       ACCEPT_EULA: "Y"
       MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD}
     ports:
-      - "1433:1433"
+      - "11434:1433"
 
   bill-service:
     build: ./services/bill_service
@@ -18,3 +18,20 @@ services:
       - "8000:8000"
     depends_on:
       - bill-db
+
+  split-service:
+    build: ./services/split_service
+    environment:
+      DATABASE_URL: mssql+pymssql://sa:${MSSQL_SA_PASSWORD}@bill-db:1433/splitdb
+      CREATE_DATABASE: "true"
+      BILL_SERVICE_URL: http://bill-service:8000
+      SECRET_KEY: ${SPLIT_SECRET_KEY}
+      STAFF_API_TOKEN: ${STAFF_API_TOKEN:-}
+      STAFF_USERNAME: ${STAFF_USERNAME:-}
+      STAFF_PASSWORD_HASH: ${STAFF_PASSWORD_HASH:-}
+      COOKIE_SECURE: "false"
+    ports:
+      - "18003:8001"
+    depends_on:
+      - bill-db
+      - bill-service
