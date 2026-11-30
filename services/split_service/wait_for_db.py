@@ -7,10 +7,11 @@
 """
 
 import os
+import re
 import sys
 import time
 
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import OperationalError
 
@@ -30,9 +31,16 @@ def main() -> None:
             with engine.connect() as connection:
                 if create:
                     name = url.database
-                    connection.execute(
-                        text(f"IF DB_ID(N'{name}') IS NULL CREATE DATABASE [{name}]")
+
+                    # Only allow safe SQL Server database identifiers.
+                    if not name or not re.fullmatch(r"[A-Za-z0-9_]{1,128}", name):
+                        raise ValueError("Invalid database name")
+
+                    # Safe because the database name has been strictly validated.
+                    connection.exec_driver_sql(
+                        f"IF DB_ID(N'{name}') IS NULL CREATE DATABASE [{name}]"
                     )
+
             print("Database is ready", flush=True)
             return
         except OperationalError:
