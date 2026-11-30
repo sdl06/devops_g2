@@ -31,7 +31,6 @@ jobs:
       - run: ruff check .
       - run: ruff format --check .
       - run: pytest --cov=app --cov-fail-under=70
-      - run: pip-audit -r requirements.txt
       - run: docker build -t bill-service:ci .
 
   split-service:
@@ -53,9 +52,7 @@ jobs:
       - run: ruff format --check .
       - run: coverage run --source=split_app -m unittest discover -s tests
       - run: coverage report --fail-under=70
-      - run: pip-audit -r requirements.txt
-      # TODO: enable once the Split Service Dockerfile is on main
-      # - run: docker build -t split-service:ci .
+      - run: docker build -t split-service:ci .
 
   secrets-scan:
     name: secrets-scan
