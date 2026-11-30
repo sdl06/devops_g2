@@ -30,10 +30,17 @@ class ViewsTest(unittest.TestCase):
         )
         with self.app.app_context():
             db.create_all()
+        self.addCleanup(self.directory.cleanup)
+        self.addCleanup(self._close_database)
+
         self.mock = patch("split_app.bill_service._bill", return_value=BILL)
         self.mock.start()
         self.addCleanup(self.mock.stop)
-        self.addCleanup(self.directory.cleanup)
+
+    def _close_database(self):
+        with self.app.app_context():
+            db.session.remove()
+            db.engine.dispose()
 
     def guest(self):
         client = self.app.test_client()
