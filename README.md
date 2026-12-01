@@ -1,1 +1,194 @@
-# devops_g2
+# EasyPay
+
+Group 2, DevOps group assignment.
+
+EasyPay lets a restaurant table split its bill from their phones. Staff create the bill
+and open it. Guests scan the QR code on the table, join with their name, claim what they
+ate (or part of a shared dish), add a tip and see what they owe. When everyone has
+settled, the staff dashboard shows the table as ready to close.
+
+Settlement is only simulated. No real payments are taken.
+
+There is also a small recommendation feature: the guest menu shows dishes that use
+ingredients we have too much of in stock first (for example chicken curry when there is
+a lot of chicken).
+
+**Live app:** TODO add the Static Web App URL
+
+| | URL |
+|---|---|
+| UI | TODO |
+| Bill Service | TODO `https://sdd-<class>-g2-...azurecontainerapps.io` |
+| Split Service | TODO |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    browser["Browser<br/>(staff dashboard and guest page)"]
+    ui["Static Web App<br/>React build"]
+    bill["Bill Service<br/>FastAPI container"]
+    split["Split Service<br/>Flask container"]
+    billdb[("Azure SQL<br/>bill db")]
+    splitdb[("Azure SQL<br/>split db")]
+    logs["Log Analytics"]
+
+    browser -->|loads static files| ui
+    browser -->|HTTPS + CORS| bill
+    browser -->|HTTPS + CORS| split
+    split -->|"GET /bills/{id}<br/>3 s timeout"| bill
+    bill --> billdb
+    split --> splitdb
+    bill -.->|stdout logs| logs
+    split -.->|stdout logs| logs
+```
+
+- **Bill Service** (`services/bill_service`): tables, bills, bill items, dishes,
+  ingredients and stock, and the `/menu` ranking. Full CRUD lives here.
+- **Split Service** (`services/split_service`): guest sessions, claims, tips, balances,
+  simulated settlement and the staff progress view. It does not copy bills. It asks the
+  Bill Service for the current bill every time it needs it.
+- Each service has its own database and its own migrations, run on startup.
+- Both run on Azure Container Apps (scale to zero, max 1 replica) with images from GHCR.
+  The UI is on Azure Static Web Apps.
+
+Why two services and how they work inside is explained in [docs/decisions.md](docs/decisions.md).
+The tables are in [docs/data-model.md](docs/data-model.md). The APIs are in
+[docs/api](docs/api).
+
+## Run it locally
+
+You need Docker, and Node 20+ for the UI.
+
+```bash
+cp .env.example .env
+```
+
+Fill in `.env`: `MSSQL_SA_PASSWORD` (any strong password) and `SPLIT_SECRET_KEY` (any
+long random string). Then:
+
+```bash
+docker compose up --build
+```
+
+This starts SQL Server, the Bill Service on http://localhost:8000 and the Split Service on
+http://localhost:18003. Migrations run when each service starts. Check with:
+
+```bash
+curl http://localhost:8000/health
+curl http://localhost:18003/health
+```
+
+The Bill Service has an API page at http://localhost:8000/docs which is the quickest way
+to create test data (a table, a dish, a bill with items, then `POST /bills/{id}/open`).
+
+UI:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Open http://localhost:8080. The guest page is `http://localhost:8080/?table_id=<id>`.
+
+## Tests
+
+Each service has its own unit tests. CI fails if coverage of the core logic is under 70%.
+
+```bash
+cd services/bill_service
+pip install -r requirements-dev.txt
+pytest --cov=app --cov-fail-under=70
+```
+
+```bash
+cd services/split_service
+pip install -r requirements.txt -r requirements-dev.txt
+coverage run --source=split_app -m unittest discover -s tests
+coverage report --fail-under=70
+```
+
+### Cross-service tests
+
+`tests/integration` starts the real Bill Service and Split Service as two processes, each
+with its own SQLite database and its migrations applied, and tests them together over
+HTTP. Nothing is mocked. They cover:
+
+- the whole flow from opening a bill to closing it, with totals checked at each step
+- two or more guests claiming the same item at the same time (only one wins, the others
+  get a 409 and are asked to refresh)
+- staff editing the bill while guests are splitting it (old claims are refused, totals
+  still add up, removed items block checkout until fixed)
+- odd amounts split in fractions still add up to the exact cent
+- partial failure: Bill Service down, Split Service down, and Bill Service hanging
+  (Split Service answers 503 with a clear message in under 6 seconds)
+
+From the repo root:
+
+```bash
+pip install -r services/bill_service/requirements-dev.txt -r services/split_service/requirements.txt
+pytest tests/integration -v
+```
+
+These run in CI on every pull request (the `integration` job).
+
+### Smoke test
+
+`tests/smoke/smoke_test.py` checks a deployed system: both `/health` endpoints, the menu,
+a clean JSON error from the Split Service, the UI page and the CORS header for the UI
+origin. It only reads, so it is safe to run against production. It waits for cold starts
+(scale to zero and the paused database).
+
+```bash
+python tests/smoke/smoke_test.py --bill <bill url> --split <split url> --ui <ui url>
+```
+
+It also runs in GitHub Actions after every CD run on `main` (`.github/workflows/smoke.yml`),
+using the `BILL_URL`, `SPLIT_URL` and `UI_URL` repository variables.
+
+## CI/CD
+
+- **CI** (`.github/workflows/ci.yml`, every pull request and push to `main`): ruff lint and
+  format check, unit tests with the 70% coverage gate, Docker image build for each
+  service, cross-service tests, gitleaks secret scan, Semgrep and pip-audit.
+- **CD** (`.github/workflows/cd.yml`, after CI passes on `main`): builds and pushes both
+  images to GHCR tagged with the commit SHA. TODO: deploy step, `/health` check.
+- **Smoke test** (`.github/workflows/smoke.yml`): after CD.
+
+`main` is protected. Every change goes through a pull request approved by another member.
+
+## Azure setup
+
+TODO (Cloud & Monitoring): how to reproduce the setup. Resource group
+`rg-sdd-<class>-g2`, resources named `sdd-<class>-g2-*`: 2 Container Apps, 2 serverless SQL
+databases with auto-pause, 1 Static Web App. Link the script or Bicep/Terraform file and
+list the GitHub secrets the pipeline needs.
+
+## Monitoring
+
+Both services write one log line per request to stdout, which Container Apps sends to Log
+Analytics. The queries for request count, error rate and response time, and our SLO with
+the query that measures it, are in [docs/monitoring.md](docs/monitoring.md).
+
+**SLO:** 99% of `GET /bills/{id}` requests to the Bill Service succeed in under 500 ms,
+over 7 days.
+
+Dashboard: TODO link to the saved queries / workbook in the Azure portal.
+
+## Scrum
+
+Definition of Done: [docs/scrum/definition-of-done.md](docs/scrum/definition-of-done.md).
+Sprint notes: [docs/scrum](docs/scrum). Backlog: TODO link to the GitHub Project.
+
+## Team
+
+| Name | Role | GitHub |
+|---|---|---|
+| Nini Gonjilashvili | Bill Service | [@NiniGonjilashvili28](https://github.com/NiniGonjilashvili28) |
+| Sergio | Split Service | [@sdl06](https://github.com/sdl06) |
+| Hari | Guest UI | [@Harim2006](https://github.com/Harim2006) |
+| Meg | Staff UI | [@megha368](https://github.com/megha368) |
+| Ayomide Adeakin | Cloud and monitoring | [@Ayomidedave](https://github.com/Ayomidedave) |
+| Robel Wondwosen | CI/CD | [@RobW321](https://github.com/RobW321) |
+| Owen Hamdan | QA and documentation | [@owenhamdan](https://github.com/owenhamdan) |
