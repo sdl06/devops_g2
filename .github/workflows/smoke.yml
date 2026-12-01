@@ -3,8 +3,8 @@ name: Smoke test
 # Runs after every CD run on main, and can be started by hand from the Actions tab.
 # The URLs can be overridden with repository variables (Settings > Secrets and
 # variables > Actions > Variables). SPLIT_URL defaults to the live Split Service
-# (the same URL cd.yml health-checks). UI_URL and BILL_URL are optional: leave
-# them empty while the Bill Service is internal.
+# (the same URL cd.yml health-checks) and UI_URL to the live Static Web App.
+# BILL_URL is optional: leave it empty while the Bill Service is internal.
 
 on:
   workflow_run:
@@ -25,7 +25,7 @@ jobs:
     env:
       BILL_URL: ${{ vars.BILL_URL }}
       SPLIT_URL: ${{ vars.SPLIT_URL || 'https://easypay-split-service.gentlesea-f8a126dc.westeurope.azurecontainerapps.io' }}
-      UI_URL: ${{ vars.UI_URL }}
+      UI_URL: ${{ vars.UI_URL || 'https://black-field-042caaf03.6.azurestaticapps.net' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
