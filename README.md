@@ -13,11 +13,11 @@ There is also a small recommendation feature: the guest menu shows dishes that u
 ingredients we have too much of in stock first (for example chicken curry when there is
 a lot of chicken).
 
-**Live app:** TODO add the Static Web App URL
+**Live app:** https://black-field-042caaf03.6.azurestaticapps.net
 
 | | URL |
 |---|---|
-| UI | TODO |
+| UI | https://black-field-042caaf03.6.azurestaticapps.net |
 | Split Service | https://easypay-split-service.gentlesea-f8a126dc.westeurope.azurecontainerapps.io |
 | Bill Service | https://easypay-bill-service.internal.gentlesea-f8a126dc.westeurope.azurecontainerapps.io (internal ingress for now, only reachable from inside the Container Apps environment) |
 
@@ -156,8 +156,9 @@ python tests/smoke/smoke_test.py --bill <bill url> --split <split url> --ui <ui 
 the UI are checked.
 
 It also runs in GitHub Actions after every CD run on `main` (`.github/workflows/smoke.yml`),
-using the `BILL_URL`, `SPLIT_URL` and `UI_URL` repository variables. `SPLIT_URL`
-defaults to the live Split Service, so the variables are only needed to point it somewhere else.
+using the `BILL_URL`, `SPLIT_URL` and `UI_URL` repository variables. `SPLIT_URL` and
+`UI_URL` default to the live Split Service and UI, so the variables are only needed to
+point it somewhere else.
 
 ## CI/CD
 
@@ -176,10 +177,41 @@ defaults to the live Split Service, so the variables are only needed to point it
 
 ## Azure setup
 
-TODO (Cloud & Monitoring): how to reproduce the setup. Resource group
-`rg-sdd-<class>-g2`, resources named `sdd-<class>-g2-*`: 2 Container Apps, 2 serverless SQL
-databases with auto-pause, 1 Static Web App. Link the script or Bicep/Terraform file and
-list the GitHub secrets the pipeline needs.
+Everything runs in the resource group `rg-sdd-3a-g2` (West Europe).
+
+| Resource | Name | Notes |
+|---|---|---|
+| Container Apps environment | `gentlesea-f8a126dc` (West Europe) | Sends container stdout to Log Analytics |
+| Container App | `easypay-split-service` | External ingress, the only service the browser calls |
+| Container App | `easypay-bill-service` | Internal ingress, only reachable from inside the environment |
+| Azure SQL | one serverless database per service | Auto-pause, so the first request after a pause is slow |
+| Static Web App | `black-field-042caaf03` | The React build in `frontend` |
+| Log Analytics workspace | of the Container Apps environment | Queries and dashboard in [docs/monitoring.md](docs/monitoring.md) |
+
+To set it up again:
+
+1. Create the resource group, a Container Apps environment and an Azure SQL server with
+   two serverless databases (one for each service, auto-pause on).
+2. Create the two Container Apps from the GHCR images
+   (`ghcr.io/sdl06/devops_g2/bill-service` and `.../split-service`). Give the Split Service
+   external ingress and the Bill Service internal ingress, max 1 replica, scale to zero.
+3. Set their environment variables (values as secrets, never in the repo):
+   - Bill Service: `DATABASE_URL`, `CORS_ORIGINS`
+   - Split Service: `DATABASE_URL`, `BILL_SERVICE_URL` (the Bill Service's internal URL),
+     `SECRET_KEY`, `CORS_ORIGIN` (the UI URL), `STAFF_USERNAME`, `STAFF_PASSWORD_HASH`,
+     and `COOKIE_SECURE=true` with `COOKIE_SAMESITE=None` (the UI is on another domain,
+     so the guest cookie has to be sent cross-site)
+4. Create the Static Web App and copy its deployment token.
+5. Let GitHub Actions log in without a password: an Entra app registration with a
+   federated credential for this repository (OIDC), allowed to update the two Container
+   Apps.
+6. Add these to the repository (Settings > Secrets and variables > Actions):
+   - Variables: `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` (used by
+     `cd.yml`)
+   - Secret: `AZURE_STATIC_WEB_APPS_API_TOKEN` (used by `deploy-frontend.yml`)
+
+After that, every merge to `main` builds, deploys and checks everything on its own (see
+[CI/CD](#cicd)).
 
 ## Monitoring
 
