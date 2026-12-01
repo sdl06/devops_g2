@@ -18,11 +18,11 @@ Bill Service (our own middleware in `app/main.py`):
 Split Service (gunicorn access log):
 
 ```
-10.0.0.4 - - [30/Nov/2026:21:04:11 +0000] "GET /api/bills/12/balance HTTP/1.1" 200 74 "-" "Mozilla/5.0 ..."
+service=split method=GET path=/api/bills/12/balance status=200 duration_ms=18
 ```
 
-The Split Service line has no duration yet, so response time below is for the Bill Service
-only. TODO: add `%(M)s` (duration in ms) to the gunicorn access log format.
+Gunicorn records duration in whole milliseconds. The query also counts older Split Service
+access logs, which did not include duration.
 
 ## Queries
 
@@ -35,11 +35,11 @@ If your workspace uses the newer table, replace `ContainerAppConsoleLogs_CL` wit
 ```kusto
 let requests = union
     (ContainerAppConsoleLogs_CL
-        | where Log_s has "duration_ms="
+        | where Log_s contains "duration_ms="
         | parse Log_s with * "method=" method " path=" path " status=" status:int " duration_ms=" duration_ms:real
-        | extend service = "bill"),
+        | extend service = iff(Log_s startswith "service=split ", "split", "bill")),
     (ContainerAppConsoleLogs_CL
-        | where Log_s has "HTTP/1."
+        | where Log_s has "HTTP/1." and Log_s !contains "duration_ms="
         | parse Log_s with * '"' method " " path " HTTP/" * '" ' status:int " " *
         | extend service = "split", duration_ms = real(null))
     | where isnotempty(method)
@@ -74,13 +74,13 @@ EasyPayRequests
 4xx are left out on purpose. A 409 is a guest losing a claim race, which is the app working
 as designed, not an error.
 
-### Response time (Bill Service)
+### Response time
 
 ```kusto
 EasyPayRequests
-| where TimeGenerated > ago(24h) and service == "bill" and path != "/health"
+| where TimeGenerated > ago(24h) and isnotnull(duration_ms) and path != "/health"
 | summarize p50 = percentile(duration_ms, 50), p95 = percentile(duration_ms, 95)
-    by bin(TimeGenerated, 15m)
+    by service, bin(TimeGenerated, 15m)
 | render timechart
 ```
 
