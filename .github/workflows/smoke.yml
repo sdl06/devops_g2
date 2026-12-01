@@ -1,9 +1,10 @@
 name: Smoke test
 
 # Runs after every CD run on main, and can be started by hand from the Actions tab.
-# The URLs are repository variables (Settings > Secrets and variables > Actions > Variables):
-# SPLIT_URL (required), UI_URL and BILL_URL (optional, leave empty while the
-# Bill Service is internal).
+# The URLs can be overridden with repository variables (Settings > Secrets and
+# variables > Actions > Variables). SPLIT_URL defaults to the live Split Service
+# (the same URL cd.yml health-checks). UI_URL and BILL_URL are optional: leave
+# them empty while the Bill Service is internal.
 
 on:
   workflow_run:
@@ -23,7 +24,7 @@ jobs:
     timeout-minutes: 15
     env:
       BILL_URL: ${{ vars.BILL_URL }}
-      SPLIT_URL: ${{ vars.SPLIT_URL }}
+      SPLIT_URL: ${{ vars.SPLIT_URL || 'https://easypay-split-service.gentlesea-f8a126dc.westeurope.azurecontainerapps.io' }}
       UI_URL: ${{ vars.UI_URL }}
     steps:
       - uses: actions/checkout@v4
@@ -33,7 +34,7 @@ jobs:
       - name: Check the URLs are set
         run: |
           if [ -z "$SPLIT_URL" ]; then
-            echo "::error::Set the SPLIT_URL repository variable first"
+            echo "::error::SPLIT_URL is empty"
             exit 1
           fi
       - run: python tests/smoke/smoke_test.py

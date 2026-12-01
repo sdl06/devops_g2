@@ -148,7 +148,8 @@ python tests/smoke/smoke_test.py --bill <bill url> --split <split url> --ui <ui 
 the UI are checked.
 
 It also runs in GitHub Actions after every CD run on `main` (`.github/workflows/smoke.yml`),
-using the `BILL_URL`, `SPLIT_URL` and `UI_URL` repository variables.
+using the `BILL_URL`, `SPLIT_URL` and `UI_URL` repository variables. `SPLIT_URL`
+defaults to the live Split Service, so the variables are only needed to point it somewhere else.
 
 ## CI/CD
 
