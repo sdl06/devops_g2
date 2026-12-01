@@ -4,7 +4,8 @@ Both services run on Azure Container Apps. Everything they print to stdout goes 
 Analytics workspace of the Container Apps environment, in the `ContainerAppConsoleLogs_CL`
 table. We log at INFO level and never log request bodies, to keep the volume (and cost) low.
 
-Dashboard: TODO link to the saved queries / workbook in the Azure portal.
+Dashboard: [EasyPay Monitoring Dashboard](https://portal.azure.com/#@teciehst.onmicrosoft.com/dashboard/arm/subscriptions/e0b9cada-61bc-4b5a-bd7a-52c606726b3b/resourcegroups/rg-sdd-3a/providers/microsoft.portal/dashboards/4de6359f-adb0-4ccf-8368-2734288b326c)
+
 
 ## What the log lines look like
 

@@ -29,12 +29,30 @@ def create_app(config=None):
         STAFF_USERNAME=os.environ.get("STAFF_USERNAME", ""),
         STAFF_PASSWORD_HASH=os.environ.get("STAFF_PASSWORD_HASH", ""),
         SESSION_COOKIE_HTTPONLY=True,
-        SESSION_COOKIE_SAMESITE="Lax",
+        SESSION_COOKIE_SAMESITE=os.environ.get("COOKIE_SAMESITE", "Lax"),
         SESSION_COOKIE_SECURE=os.environ.get("COOKIE_SECURE", "false").lower() == "true",
+        CORS_ORIGIN=os.environ.get("CORS_ORIGIN", ""),
     )
     if config:
         app.config.update(config)
     db.init_app(app)
+
+    @app.after_request
+    def add_cors_headers(response):
+        origin = request.headers.get("Origin")
+        allowed_origin = app.config["CORS_ORIGIN"]
+
+        if origin and origin == allowed_origin:
+            response.headers["Access-Control-Allow-Origin"] = allowed_origin
+            response.headers["Access-Control-Allow-Credentials"] = "true"
+            response.headers["Access-Control-Allow-Headers"] = "Content-Type, X-CSRFToken"
+            response.headers["Access-Control-Allow-Methods"] = (
+                "GET, POST, PUT, PATCH, DELETE, OPTIONS"
+            )
+            response.headers["Vary"] = "Origin"
+
+        return response
+
     Migrate(app, db)
     from .routers import api
 
