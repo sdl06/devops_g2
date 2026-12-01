@@ -27,16 +27,17 @@ a lot of chicken).
 flowchart LR
     browser["Browser<br/>(staff dashboard and guest page)"]
     ui["Static Web App<br/>React build"]
-    bill["Bill Service<br/>FastAPI container"]
-    split["Split Service<br/>Flask container"]
+    subgraph aca["Azure Container Apps environment"]
+        split["Split Service<br/>Flask container<br/>(external ingress)"]
+        bill["Bill Service<br/>FastAPI container<br/>(internal ingress)"]
+    end
     billdb[("Azure SQL<br/>bill db")]
     splitdb[("Azure SQL<br/>split db")]
     logs["Log Analytics"]
 
     browser -->|loads static files| ui
-    browser -->|HTTPS + CORS| bill
     browser -->|HTTPS + CORS| split
-    split -->|"GET /bills/{id}<br/>3 s timeout"| bill
+    split -->|"GET /bills/{id}<br/>3 s timeout<br/>inside Azure"| bill
     bill --> billdb
     split --> splitdb
     bill -.->|stdout logs| logs
@@ -51,6 +52,13 @@ flowchart LR
 - Each service has its own database and its own migrations, run on startup.
 - Both run on Azure Container Apps (scale to zero, max 1 replica) with images from GHCR.
   The UI is on Azure Static Web Apps.
+- Only the Split Service is reachable from the internet. The Bill Service has internal
+  ingress, so the browser never calls it: the Split Service calls it inside the Container
+  Apps environment.
+- Known issue: the staff screens (tables, menu, stock, bills) still call the Bill Service
+  directly (`VITE_BILL_URL` in `frontend/src/api.js`), so they don't work on the live site
+  yet. Those calls need to go through the Split Service, like the guest ones do, or the Bill
+  Service needs external ingress.
 
 Why two services and how they work inside is explained in [docs/decisions.md](docs/decisions.md).
 The tables are in [docs/data-model.md](docs/data-model.md). The APIs are in
@@ -157,7 +165,11 @@ defaults to the live Split Service, so the variables are only needed to point it
   format check, unit tests with the 70% coverage gate, Docker image build for each
   service, cross-service tests, gitleaks secret scan, Semgrep and pip-audit.
 - **CD** (`.github/workflows/cd.yml`, after CI passes on `main`): builds and pushes both
-  images to GHCR tagged with the commit SHA. TODO: deploy step, `/health` check.
+  images to GHCR tagged with the commit SHA, logs in to Azure with OIDC, deploys both
+  images to their Container Apps (`az containerapp update`), then checks the Split
+  Service's `/health` (up to 12 tries, 10 s apart) and fails if it never answers 200.
+- **Frontend** (`.github/workflows/deploy-frontend.yml`, every push to `main`): builds the
+  React app and deploys it to Azure Static Web Apps.
 - **Smoke test** (`.github/workflows/smoke.yml`): after CD.
 
 `main` is protected. Every change goes through a pull request approved by another member.
@@ -178,7 +190,8 @@ the query that measures it, are in [docs/monitoring.md](docs/monitoring.md).
 **SLO:** 99% of `GET /bills/{id}` requests to the Bill Service succeed in under 500 ms,
 over 7 days.
 
-Dashboard: TODO link to the saved queries / workbook in the Azure portal.
+Dashboard: [EasyPay Monitoring Dashboard](https://portal.azure.com/#@teciehst.onmicrosoft.com/dashboard/arm/subscriptions/e0b9cada-61bc-4b5a-bd7a-52c606726b3b/resourcegroups/rg-sdd-3a/providers/microsoft.portal/dashboards/4de6359f-adb0-4ccf-8368-2734288b326c)
+in the Azure portal.
 
 ## Scrum
 
