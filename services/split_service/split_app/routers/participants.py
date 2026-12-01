@@ -15,9 +15,40 @@ def _csrf_response(payload):
     token = browser_session.setdefault("csrf_token", secrets.token_urlsafe(32))
     response = jsonify(**payload, csrf_token=token)
     response.set_cookie(
-        "csrftoken", token, secure=current_app.config["SESSION_COOKIE_SECURE"], samesite="Lax"
+        "csrftoken",
+        token,
+        secure=current_app.config["SESSION_COOKIE_SECURE"],
+        samesite=current_app.config["SESSION_COOKIE_SAMESITE"],
     )
     return response
+
+
+@api.get("/bills/<bill_id>/details")
+def bill_details(bill_id):
+    """Expose read-only details for an open guest bill."""
+    bill = bill_service._bill(bill_id)
+
+    if bill is None:
+        return _error("Bill Service is unavailable. Try again shortly.", 503)
+
+    if str(bill.get("id")) != bill_id or bill.get("status") != "open":
+        return _error("This bill is not open.", 409)
+
+    return jsonify(bill)
+
+
+@api.get("/tables/<table_id>/current-bill")
+def table_current_bill(table_id):
+    """Expose the current open bill for a guest table QR code."""
+    bill = bill_service._current_bill_for_table(table_id)
+
+    if bill is None:
+        return _error("No current bill is available for this table.", 404)
+
+    if bill.get("status") != "open":
+        return _error("This bill is not open.", 409)
+
+    return jsonify(bill)
 
 
 @api.get("/bills/<bill_id>")
@@ -65,7 +96,7 @@ def join_session(bill_id):
         participant.resume_token,
         httponly=True,
         secure=current_app.config["SESSION_COOKIE_SECURE"],
-        samesite="Lax",
+        samesite=current_app.config["SESSION_COOKIE_SAMESITE"],
     )
     return response
 
