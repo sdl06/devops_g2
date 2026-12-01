@@ -11,7 +11,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY split_app ./split_app
 COPY migrations ./migrations
-COPY wsgi.py start.sh ./
+COPY wsgi.py start.sh wait_for_db.py ./
 
 RUN useradd --create-home --uid 1000 appuser \
     && install -d -o appuser -g appuser /data

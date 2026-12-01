@@ -9,7 +9,15 @@ DATABASE_URL = os.environ["DATABASE_URL"]
 
 # pool_pre_ping checks the connection before using it.
 # Needed because Azure SQL pauses itself when idle.
-engine = create_engine(DATABASE_URL, pool_pre_ping=True)
+engine = create_engine(
+    DATABASE_URL,
+    pool_pre_ping=True,
+    connect_args=(
+        {"encryption": os.environ.get("DB_ENCRYPTION", "request")}
+        if DATABASE_URL.startswith("mssql+pymssql://")
+        else {}
+    ),
+)
 SessionLocal = sessionmaker(bind=engine)
 
 
