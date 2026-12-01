@@ -82,3 +82,22 @@ jobs:
             --name "$SPLIT_CONTAINER_APP" \
             --resource-group "$AZURE_RESOURCE_GROUP" \
             --image "$IMAGE_PREFIX/split-service:$SHA"
+
+      - name: Verify Split Service health
+        run: |
+          URL="https://easypay-split-service.gentlesea-f8a126dc.westeurope.azurecontainerapps.io/health"
+
+          for attempt in $(seq 1 12); do
+            STATUS=$(curl -s --connect-timeout 5 --max-time 10 -o /dev/null -w "%{http_code}" "$URL" || true)
+
+            if [ "$STATUS" = "200" ]; then
+              echo "Split Service health check passed."
+              exit 0
+            fi
+
+            echo "Attempt $attempt: HTTP $STATUS. Retrying in 10 seconds..."
+            sleep 10
+          done
+
+          echo "Split Service health check failed."
+          exit 1
