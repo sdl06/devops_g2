@@ -52,6 +52,25 @@ class ViewsTest(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         return client, headers
 
+    def test_staff_progress_cors_preflight_allows_only_configured_origin(self):
+        frontend = "https://frontend.example.com"
+        self.app.config["CORS_ORIGIN"] = frontend
+        client = self.app.test_client()
+        url = "/api/staff/bills/12/progress"
+        headers = {
+            "Origin": frontend,
+            "Access-Control-Request-Method": "GET",
+            "Access-Control-Request-Headers": "authorization",
+        }
+        response = client.options(url, headers=headers)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["Access-Control-Allow-Origin"], frontend)
+        self.assertIn("Authorization", response.headers["Access-Control-Allow-Headers"])
+
+        rejected = client.options(url, headers={**headers, "Origin": "https://other.example.com"})
+        self.assertNotIn("Access-Control-Allow-Origin", rejected.headers)
+        self.assertIn("Origin", rejected.vary)
+
     def test_browser_staff_progress_requires_separate_staff_credentials(self):
         client, _ = self.guest()
         url = "/api/staff/bills/12/progress"

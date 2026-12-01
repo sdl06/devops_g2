@@ -41,15 +41,19 @@ def create_app(config=None):
     def add_cors_headers(response):
         origin = request.headers.get("Origin")
         allowed_origin = app.config["CORS_ORIGIN"]
+        if allowed_origin:
+            response.vary.add("Origin")
 
         if origin and origin == allowed_origin:
             response.headers["Access-Control-Allow-Origin"] = allowed_origin
             response.headers["Access-Control-Allow-Credentials"] = "true"
-            response.headers["Access-Control-Allow-Headers"] = "Content-Type, X-CSRFToken"
+            allowed_headers = "Content-Type, X-CSRFToken"
+            if request.endpoint == "split.browser_staff_progress":
+                allowed_headers += ", Authorization"
+            response.headers["Access-Control-Allow-Headers"] = allowed_headers
             response.headers["Access-Control-Allow-Methods"] = (
                 "GET, POST, PUT, PATCH, DELETE, OPTIONS"
             )
-            response.headers["Vary"] = "Origin"
 
         return response
 

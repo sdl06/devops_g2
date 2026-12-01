@@ -264,8 +264,9 @@ settlement only.
 
 ## 10. Read staff progress
 
-From the staff UI, call `GET /api/staff/bills/12/progress` through the frontend's
-same-origin proxy. Forward the browser's `Authorization` header to Split Service.
+From the staff UI, call `GET /api/staff/bills/12/progress`. For a direct
+cross-origin call, set `CORS_ORIGIN` to the exact frontend origin. For a
+same-origin proxy, forward the browser's `Authorization` header to Split Service.
 The route uses HTTP Basic authentication with a shared staff account. A missing
 or incorrect login returns 401 with a Basic challenge. An unconfigured login
 returns 503. Successful responses include `Cache-Control: no-store`.
@@ -373,9 +374,10 @@ if (!joinResponse.ok) throw new Error(await joinResponse.text());
 const participant = await joinResponse.json();
 ```
 
-For different frontend/backend origins, configure credentialed CORS before using
-absolute backend URLs. CORS is not configured by the current service. Cookies use
-`SameSite=Lax`, so deployment on different sites also needs an agreed cookie policy.
+For different frontend/backend origins, set `CORS_ORIGIN` to the exact frontend
+origin, with no trailing slash. If guest cookies must be sent across sites, use
+HTTPS with `COOKIE_SAMESITE=None` and `COOKIE_SECURE=true`. Browser restrictions
+on third-party cookies may still apply.
 
 ## Backend configuration
 
