@@ -2,7 +2,8 @@ name: Smoke test
 
 # Runs after every CD run on main, and can be started by hand from the Actions tab.
 # The URLs are repository variables (Settings > Secrets and variables > Actions > Variables):
-# BILL_URL, SPLIT_URL, UI_URL.
+# SPLIT_URL (required), UI_URL and BILL_URL (optional, leave empty while the
+# Bill Service is internal).
 
 on:
   workflow_run:
@@ -31,8 +32,8 @@ jobs:
           python-version: "3.12"
       - name: Check the URLs are set
         run: |
-          if [ -z "$BILL_URL" ] || [ -z "$SPLIT_URL" ]; then
-            echo "::error::Set the BILL_URL and SPLIT_URL repository variables first"
+          if [ -z "$SPLIT_URL" ]; then
+            echo "::error::Set the SPLIT_URL repository variable first"
             exit 1
           fi
       - run: python tests/smoke/smoke_test.py

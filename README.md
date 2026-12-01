@@ -18,8 +18,8 @@ a lot of chicken).
 | | URL |
 |---|---|
 | UI | TODO |
-| Bill Service | TODO `https://sdd-<class>-g2-...azurecontainerapps.io` |
-| Split Service | TODO |
+| Split Service | https://easypay-split-service.gentlesea-f8a126dc.westeurope.azurecontainerapps.io |
+| Bill Service | https://easypay-bill-service.internal.gentlesea-f8a126dc.westeurope.azurecontainerapps.io (internal ingress for now, only reachable from inside the Container Apps environment) |
 
 ## Architecture
 
@@ -143,6 +143,9 @@ origin. It only reads, so it is safe to run against production. It waits for col
 ```bash
 python tests/smoke/smoke_test.py --bill <bill url> --split <split url> --ui <ui url>
 ```
+
+`--bill` can be left out while the Bill Service is internal. Then only the Split Service and
+the UI are checked.
 
 It also runs in GitHub Actions after every CD run on `main` (`.github/workflows/smoke.yml`),
 using the `BILL_URL`, `SPLIT_URL` and `UI_URL` repository variables.

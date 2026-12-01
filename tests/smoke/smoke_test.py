@@ -8,7 +8,8 @@ only, so it runs anywhere with Python 3.
         --split https://sdd-xx-g2-split.<region>.azurecontainerapps.io \
         --ui https://<name>.azurestaticapps.net
 
-The URLs can also come from BILL_URL, SPLIT_URL and UI_URL.
+The URLs can also come from BILL_URL, SPLIT_URL and UI_URL. Only the Split
+Service URL is required.
 Container Apps scale to zero and Azure SQL pauses, so the first request can be
 slow. Each check is retried for up to --wait seconds before it counts as failed.
 """
@@ -25,7 +26,7 @@ import urllib.request
 def fetch(url, headers=None):
     request = urllib.request.Request(url, headers=headers or {})
     try:
-        with urllib.request.urlopen(request, timeout=15) as response:  # noqa: S310
+        with urllib.request.urlopen(request, timeout=15) as response:
             return response.status, dict(response.headers), response.read()
     except urllib.error.HTTPError as error:
         return error.code, dict(error.headers), error.read()
@@ -100,22 +101,24 @@ def main():
     parser.add_argument("--ui", default=os.environ.get("UI_URL"))
     parser.add_argument("--wait", type=int, default=180, help="seconds to wait per check")
     args = parser.parse_args()
-    if not args.bill or not args.split:
-        parser.error("give --bill and --split (or BILL_URL and SPLIT_URL)")
+    if not args.split:
+        parser.error("give --split (or SPLIT_URL)")
 
-    bill, split = args.bill.rstrip("/"), args.split.rstrip("/")
+    # --bill is optional: the Bill Service can't be reached from outside while its
+    # ingress is internal.
+    bill = args.bill.rstrip("/") if args.bill else None
+    split = args.split.rstrip("/")
+    ui = args.ui.rstrip("/") if args.ui else None
     checks = [
-        ("Bill Service /health", health(bill)),
         ("Split Service /health", health(split)),
-        ("Bill Service /menu", menu(bill)),
         ("Split Service gives a clean error for a missing bill", clean_error(split)),
     ]
-    if args.ui:
-        ui = args.ui.rstrip("/")
-        checks += [
-            ("UI loads", ui_page(ui)),
-            ("Bill Service allows the UI origin (CORS)", cors(bill, ui)),
-        ]
+    if bill:
+        checks += [("Bill Service /health", health(bill)), ("Bill Service /menu", menu(bill))]
+    if ui:
+        checks.append(("UI loads", ui_page(ui)))
+    if ui and bill:
+        checks.append(("Bill Service allows the UI origin (CORS)", cors(bill, ui)))
 
     results = [check(name, args.wait, test) for name, test in checks]
     print(f"\n{sum(results)}/{len(results)} checks passed")
