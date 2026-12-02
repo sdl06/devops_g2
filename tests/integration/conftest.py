@@ -15,12 +15,16 @@ from pathlib import Path
 
 import httpx
 import pytest
+from werkzeug.security import generate_password_hash
 
 ROOT = Path(__file__).resolve().parents[2]
 BILL_DIR = ROOT / "services" / "bill_service"
 SPLIT_DIR = ROOT / "services" / "split_service"
 BIN = Path(sys.executable).parent
 STAFF_TOKEN = "integration-test-token"
+# The staff login the dashboard uses (HTTP Basic), for the staff routes on the Split Service.
+STAFF_USER = "staff"
+STAFF_PASSWORD = "integration-test-password"
 
 
 def free_port():
@@ -104,6 +108,8 @@ def start_split(tmp, bill_url):
             "BILL_SERVICE_URL": bill_url,
             "SECRET_KEY": "integration-test-secret",
             "STAFF_API_TOKEN": STAFF_TOKEN,
+            "STAFF_USERNAME": STAFF_USER,
+            "STAFF_PASSWORD_HASH": generate_password_hash(STAFF_PASSWORD),
         },
         [str(BIN / "flask"), "--app", "split_app", "db", "upgrade"],
         # Same server as start.sh, with a few threads so the race test really

@@ -8,6 +8,7 @@ import {
   openBill,
   closeBill,
   formatMoney,
+  getStaffLogin,
 } from '../api.js';
 import BillDetail from './BillDetail.jsx';
 
@@ -18,9 +19,9 @@ export default function Bills() {
   const [newTableId, setNewTableId] = useState('');
   const [selectedId, setSelectedId] = useState(null); // bill shown on the right
   const [showClosed, setShowClosed] = useState(false);
-  // Staff login for the payment progress check. Kept in memory only:
-  // it disappears when the page is reloaded.
-  const [login, setLogin] = useState(null);
+  // Staff login for the payment progress check: the one used to sign in to the
+  // dashboard. Kept in memory only: it disappears when the page is reloaded.
+  const [login, setLogin] = useState(getStaffLogin);
   const [error, setError] = useState('');
 
   async function run(action) {

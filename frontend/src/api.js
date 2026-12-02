@@ -1,12 +1,24 @@
 // All Staff UI calls to the backend services live here.
 //
-// Locally, the base URLs are empty: requests go to the Vite dev server, which
-// forwards them to the services (see the proxy in vite.config.js).
-// For Azure, set VITE_BILL_URL and VITE_SPLIT_URL at build time to the
-// services' public addresses. Nothing else in the app needs to change.
+// The browser only talks to the Split Service. On Azure the Bill Service has
+// internal ingress, so staff calls for tables, dishes, stock and bills go to
+// the Split Service at /api/staff/bill/..., which passes them on to the Bill
+// Service inside Azure. They need the staff login.
+//
+// Locally the base URL is empty: requests go to the Vite dev server, which
+// forwards /api to the Split Service (see vite.config.js). For Azure, set
+// VITE_SPLIT_URL at build time to the Split Service's public address.
 
-const BILL_URL = import.meta.env.VITE_BILL_URL || '';
 const SPLIT_URL = import.meta.env.VITE_SPLIT_URL || '';
+
+// Staff login (username and password typed by staff). Kept in memory only,
+// never in the code or in browser storage: it is gone when the page reloads.
+let staffLogin = null;
+export const setStaffLogin = (login) => {
+  staffLogin = login;
+};
+export const getStaffLogin = () => staffLogin;
+const basicAuth = (login) => `Basic ${btoa(`${login.username}:${login.password}`)}`;
 
 // Send one request and return the JSON reply.
 // Errors from the services look like {"error": "message"}; we throw that
@@ -34,10 +46,26 @@ async function request(base, path, { method = 'GET', body, headers = {} } = {}) 
     error.status = response.status;
     throw error;
   }
+  // A reply that isn't JSON (for example an HTML page) means the request went to
+  // the wrong place. Show an error instead of letting a screen crash on it.
+  if (data === null) {
+    const error = new Error('The service sent an unexpected reply. Please try again.');
+    error.status = 502;
+    throw error;
+  }
   return data;
 }
 
-const bill = (path, options) => request(BILL_URL, path, options);
+// Bill Service calls, through the Split Service, with the staff login.
+const bill = (path, options = {}) =>
+  request(SPLIT_URL, `/api/staff/bill${path}`, {
+    ...options,
+    headers: {
+      'X-EasyPay-Staff': '1',
+      ...(staffLogin ? { Authorization: basicAuth(staffLogin) } : {}),
+      ...options.headers,
+    },
+  });
 const split = (path, options) => request(SPLIT_URL, path, options);
 
 // ---------- Tables ----------
@@ -88,7 +116,8 @@ export const deleteItem = (billId, itemId) =>
   bill(`/bills/${billId}/items/${itemId}`, { method: 'DELETE' });
 
 // ---------- Guest menu (surplus dishes first) ----------
-export const getMenu = () => bill('/menu');
+// Public, no login needed: the Split Service passes it on to the Bill Service.
+export const getMenu = () => split('/api/menu');
 
 // ---------- Payment progress (Split Service, staff only) ----------
 // Returns { ready_to_close, needs_review, unallocated_subtotal_cents,
@@ -98,7 +127,7 @@ export const getMenu = () => bill('/menu');
 // A wrong login returns 401.
 export const getProgress = (billId, login) =>
   split(`/api/staff/bills/${billId}/progress`, {
-    headers: { Authorization: `Basic ${btoa(`${login.username}:${login.password}`)}` },
+    headers: { Authorization: basicAuth(login) },
   });
 
 // ---------- Helpers ----------

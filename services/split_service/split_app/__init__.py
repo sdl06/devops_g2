@@ -50,6 +50,8 @@ def create_app(config=None):
             allowed_headers = "Content-Type, X-CSRFToken"
             if request.endpoint == "split.browser_staff_progress":
                 allowed_headers += ", Authorization"
+            elif request.endpoint == "split.staff_bill":
+                allowed_headers += ", Authorization, X-EasyPay-Staff"
             response.headers["Access-Control-Allow-Headers"] = allowed_headers
             response.headers["Access-Control-Allow-Methods"] = (
                 "GET, POST, PUT, PATCH, DELETE, OPTIONS"
@@ -64,6 +66,10 @@ def create_app(config=None):
 
     @app.before_request
     def protect_csrf():
+        # Staff requests use the staff login and the X-EasyPay-Staff header
+        # instead of the guest cookie, so they have no CSRF token (see routers/staff.py).
+        if request.endpoint == "split.staff_bill":
+            return None
         if request.method in ("POST", "PUT", "PATCH", "DELETE"):
             expected = session.get("csrf_token")
             supplied = request.headers.get("X-CSRFToken", "")
